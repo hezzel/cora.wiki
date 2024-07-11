@@ -18,7 +18,7 @@ We will discuss how to use this package through the example of the basic "trs" f
     var ::= (IDENTIFIER type )
     rule ::= (RULE term term)
 
-Here, FORMAT, SORT, FUN, LAMBDA and RULE are keywords (and should be used uncapitalised); -> and ( and ) are all pre-defined as well, and for now let us say that IDENTIFIER is a nonempty string of characters in a-z, A-Z, 0-9, or any of ~ ! @ $ % ^ & * _ - + = < > . ? /. Whitespace is ignored.
+Here, FORMAT, SORT, FUN, LAMBDA and RULE are keywords (and should be used uncapitalised); -> and ( and ) are all pre-defined as well, and for now let us say that IDENTIFIER is a nonempty string of characters in a-z, A-Z, 0-9, or any of ~ ! @ $ % ^ & * _ - + = < > . ? / that does not start with a digit. Whitespace is ignored. Any occurrence of ; starts a comment, which runs until the end of the line.
 
 ## Basic Lexing
 
@@ -26,15 +26,24 @@ The first step is to define a lexer.  A lexer reads a file or string, and turns 
 
 It is worth noting that a lexer does _not_ read a whole file or string in one go: the text is read token by token, so there is never a long list of tokens in memory, and the programmer could make changes to the lexer after any given token).  When reading a file, there is never more than one line read into memory.
 
+### Setting up the tokens
+
+We start by setting up the tokens.  This is done by (a) creating a number of string constants identifying the names of the tokens we will use, and (b) defining a regular expression for each token. The possible components of regular expressions in Java are explained in https://docs.oracle.com/javase/8/docs/api/java/util/regex/Pattern.html .
+
+In our example, we create the following file <tt>AriTokenData.java</tt>:
+
+
 **TODO**: things to discuss:
-* regular expressions and the priorities between matching expressions
-* the fact that a regular expression cannot take more than one line (but also: we'll get around that later)
-* setting up our initial TokenFinder and string / file lexer
+* finishing the example
+* explaining how regular expressions and the priorities between matching expressions work
+* maybe: the fact that a regular expression cannot take more than one line (but also: we'll get around that later)
+* setting up our initial string / file lexer
 * LexerException
 
 ## Advanced lexing
 
 **TODO**: things to discuss:
+* Fixing the regular expression for -> to disallow ->a a an identifier
 * Using the adapter pattern for flexibility
 * How to manually update a lexer (for example: splitting a token by taking an infix token out of it)
 * What's a ModeLexer and how do you use it
