@@ -1,5 +1,3 @@
-# Parsing
-
 Charlie has in-built support for parsing, through a three-step model:
 
 * Lexing: a string or input file is sequentialised into a sequence of _tokens_ (e.g., IDENTIFIER("myname"), OPENBRACKET, DECLARE, ...)
@@ -12,18 +10,15 @@ Unlike common approaches, lexing and parsing are not done through parser generat
 
 We will discuss how to use this package through the example of the basic "trs" format that has been used in competitions for some time (this parser is _not_ present in Charlie, since the format was extended, and we instead implement a parser that can handle both unsorted and many-sorted TRSs at the same time). This format is defined by:
 
-    trs      ::= [(VAR idlist)] (RULES rulelist) [(COMMENT string)]
-    idlist   ::= ε | id idlist
-    rulelist ::= ε | rule rulelist
-    rule     ::= term -> term
-    term     ::= id | id() | id(termlist)
-    termlist ::= term | term, termlist
+    trs ::= (FORMAT higher-order) sort+ fun+ hrule+
+    sort ::= (SORT IDENTIFIER )
+    fun ::= (FUN IDENTIFIER type )
+    type ::= IDENTIFIER | (-> type+ IDENTIFIER )
+    term ::= IDENTIFIER | ( IDENTIFIER term+ ) | (LAMBDA (var+) term)
+    var ::= (IDENTIFIER type )
+    rule ::= (RULE term term)
 
-Here string is any sequence of characters and id is any nonempty sequence of characters not containing
-
-    whitespace
-    the characters (   )   "   ,   |   \
-    the sequences ->   ==   COMMENT   VAR   RULES
+Here, FORMAT, SORT, FUN, LAMBDA and RULE are keywords (and should be used uncapitalised); -> and ( and ) are all pre-defined as well, and for now let us say that IDENTIFIER is a nonempty string of characters in a-z, A-Z, 0-9, or any of ~ ! @ $ % ^ & * _ - + = < > . ? /. Whitespace is ignored.
 
 ## Basic Lexing
 
@@ -32,10 +27,20 @@ The first step is to define a lexer.  A lexer reads a file or string, and turns 
 It is worth noting that a lexer does _not_ read a whole file or string in one go: the text is read token by token, so there is never a long list of tokens in memory, and the programmer could make changes to the lexer after any given token).  When reading a file, there is never more than one line read into memory.
 
 **TODO**: things to discuss:
-* regular expressions and the preference
+* regular expressions and the priorities between matching expressions
 * the fact that a regular expression cannot take more than one line (but also: we'll get around that later)
 * setting up our initial TokenFinder and string / file lexer
 * LexerException
+
+## Advanced lexing
+
+**TODO**: things to discuss:
+* Using the adapter pattern for flexibility
+* How to manually update a lexer (for example: splitting a token by taking an infix token out of it)
+* What's a ModeLexer and how do you use it
+* Adding multiline tokens to our lexer
+* Adding nested comments to our lexer
+* Adding strings (including error tokens) to our lexer
 
 ## Parsing
 
@@ -48,13 +53,3 @@ It is worth noting that a lexer does _not_ read a whole file or string in one go
 **TODO**: things to discuss:
 * what's there
 * how to finish our parser generator
-
-## Extended lexing
-
-**TODO**: things to discuss:
-* Using the adapter pattern for flexibility
-* How to manually update a lexer (for example: splitting a token by taking an infix token out of it)
-* What's a ModeLexer and how do you use it
-* Adding multiline tokens to our lexer
-* Adding nested comments to our lexer
-* Adding strings (including error tokens) to our lexer
