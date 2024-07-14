@@ -32,13 +32,139 @@ We start by setting up the tokens.  This is done by (a) creating a number of str
 
 In our example, we create the following file <tt>AriTokenData.java</tt>:
 
+    import java.io.IOException;
+    import charlie.parser.lib.Token;
+    import charlie.parser.lib.LexerFactory;
+    import charlie.parser.lib.Lexer;
+    
+    /** 
+     * This file defines the tokens used to lex and parse a file or string using the higher-order
+     * ARI format.
+     */
+    public class AriTokenData {
+      public static String FORMAT         = "FORMAT";
+      public static String SORT           = "SORT";
+      public static String FUN            = "FUN";
+      public static String RULE           = "LAMBDA";
+      public static String IDENTIFIER     = "IDENTIFIER";
+      public static String BRACKETOPEN    = "BRACKETOPEN";
+      public static String BRACKETCLOSE   = "BRACKETCLOSE";
+      public static String ARROW          = "ARROW";
+    
+      private static String _letter = "[a-z]|[A-Z]";
+      private static String _legalchar = "~|!|@|\\$|%|\\^|&|\\*|_|-|\\+|=|<|>|\\.|\\?|\\/";
+      private static String _digit = "[0-9]";
+    
+      /* Next, we define the regular expressions for all tokens. */
+      private static String[] tokens = new String[] {
+        "format"                                , FORMAT,
+        "sort"                                  , SORT,
+        "fun"                                   , FUN,
+        "rule"                                  , RULE,
+        "->"                                    , ARROW,
+        "(" + _letter + "|" + _legalchar + ")(" + _letter + "|" + _legalchar + "|" + _digit + ")*"
+                                                , IDENTIFIER,
+        "\\("                                   , BRACKETOPEN,
+        "\\)"                                   , BRACKETCLOSE,
+        "\\s"                                   , Token.SKIP,
+        ";.*$"                                  , Token.SKIP,
+      };
+    
+      public static Lexer getStringLexer(String str) {
+        return LexerFactory.createStringLexer(tokens, str);
+      }
 
-**TODO**: things to discuss:
-* finishing the example
-* explaining how regular expressions and the priorities between matching expressions work
-* maybe: the fact that a regular expression cannot take more than one line (but also: we'll get around that later)
-* setting up our initial string / file lexer
-* LexerException
+      public static Lexer getFileLexer(String filename) throws IOException {
+        return LexerFactory.createFileLexer(tokens, filename);
+      }
+    }
+
+What this does is:
+* It defines constants FORMAT, SORT, FUN, RULE, LAMBDA, IDENTIFIER, BRACKETOPEN, BRACKETCLOSE and ARROW, so that the parser (which we will write next) can refer to them. These are currently just defined as the string describing the constant, but we could use any string, including a string with spaces in it. (However, for error messages it is typically useful if the name is clear). The only strings you are not allowed to use are the reserved names: "EOF", "CATCHALL", and "SKIP".<br/>
+''Note:'' you don't _have_ to define these constants: you can just the strings describing the names instead in the parser. However, doing that is very sensitive to spelling errors, so it is likely safer to work with the constants.
+* We create a token array: an array that contains pairs (regular expression, token name for that regular expression).  Some notes:
+  * For convenience of writing this list down, this is a single array of strings rather than an array of pairs. The regular expressions are always given at the _even_ indexes (0, 2, 4, ...), and the corresponding names at the _odd_ indexes (1, 3, 5, ...).
+  * It is fine to provide multiple expressions for the same token, and whenever we encounter one of them, it will yield an expression by that name.  For example, if we allowed the keywords to be presented either in lowercase or uppercase, we could have used:
+      private static String[] tokens = new String[] {
+        "format"                                , FORMAT,
+        "FORMAT"                                , FORMAT,
+        "sort"                                  , SORT,
+        "SORT"                                  , SORT,
+        ...
+  * Token.SKIP is a special token which means "if you encounter this token while reading, ignore it and return the next one instead". Hence, in our example comments and whitespace are ignored.
+  * When going through a string or file, a lexer will find the longest string starting at the current position in the string or file that matches any of the regular expressions in the list. If more than one regular expression matches this length, then the first one in the list is returned.  For example, if we have a string "-> ", then the longest string that is matched is "->". This could either be an ARROW or IDENTIFIER, so the token ARROW("->") is returned because this regular expression occurs first in the list. But if we encounter the string "->a" instead, then the lexer returns IDENTIFIER("->a"), because "->a" is longer than "->".
+  * Regular expressions are not required to be exhaustive. If we are going through a file or string that has a character or word that is not matched by any regular expression in the list, then a single character token with name Token.CATCHALL is returned.
+  * While the example uses a static array, this is not mandatory. It is perfectly fine for the array to be dynamically generated, so you could also for instance make custom parsers that use regular expressions (partially) defined by the user. Changing the array after it has been used to construct the lexer does not alter the lexer (but we will see below how lexers _can_ be altered on the fly).
+  * Tokens may not be on more than one line! This is to avoid having to read a whole file into memory just to check whether a regular expression matches (and also to secure some efficiency with regular expressions matching a very long string).  We will discuss below how to get around this restriction for specific multiline tokens.
+* It creates two _lexers_: one that reads tokens from a given string, and one that reads tokens from an input file.  Here, Lexer is an interface that just defines one function: <tt>public Token nextToken() throws LexerException</tt>.  Whenever you call nextToken(), one token is returned, and the position in the file or string progresses to just behind this token.  If the end of the file or string is reached, the lexer will always return a special token named Token.EOF. If something goes wrong while reading -- including file reading errors -- a LexerException is thrown, but the lexer will always try to move past the problem so that the next time you call nextToken() you will hopefully not get the same exception.
+
+One of the advantage of separating lexing and parser is that we can unit test the lexer on its own.  See below an example file that tests all functionality of this lexer.
+
+    public class AriTokensTest {
+      private Lexer createLexer(String str) {
+        return AriTokenData.getStringLexer(str);
+      }
+
+      @Test
+      public void testLexSimpleIdentifier() throws LexerException {
+        Lexer lexer = createLexer("myfun");
+        assertTrue(lexer.nextToken().toString().equals("1:1: myfun (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().isEof());
+      }
+
+      @Test
+      public void testDigitsAndSpecialCharacters() throws LexerException {
+        Lexer lexer = createLexer("a1^%!2@>9 &45 -");
+        assertTrue(lexer.nextToken().toString().equals("1:1: a1^%!2@>9 (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("1:11: &45 (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("1:15: - (IDENTIFIER)"));
+      }
+    
+      @Test
+      public void testIdentifierCannotStartWithDigit() throws LexerException {
+        Lexer lexer = createLexer("1ab3");
+        assertTrue(lexer.nextToken().toString().equals("1:1: 1 (CATCHALL)"));
+        assertTrue(lexer.nextToken().toString().equals("1:2: ab3 (IDENTIFIER)"));
+      }
+
+      @Test
+      public void testLexIllegalIdentifier() throws LexerException {
+        Lexer lexer = createLexer(" #");
+        assertTrue(lexer.nextToken().toString().equals("1:2: # (CATCHALL)"));
+        assertTrue(lexer.nextToken().isEof());
+      }
+
+      @Test
+      public void testIdentifierCanStartWithArrow() throws LexerException {
+        Lexer lexer = createLexer("->ab");
+        assertTrue(lexer.nextToken().toString().equals("1:1: ->ab (IDENTIFIER)"));
+      }
+
+      @Test
+      public void testLexComments() throws LexerException {
+        Lexer lexer = createLexer("a b\nc ; d e \n f ;g");
+        assertTrue(lexer.nextToken().toString().equals("1:1: a (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("1:3: b (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("2:1: c (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("3:2: f (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().isEof());
+      }
+
+      @Test
+      public void testAllBasicTokens() throws LexerException {
+        Lexer lexer = createLexer("(format sort) fun\n rule -> rules ->a?+-@$%^&*b");
+        assertTrue(lexer.nextToken().toString().equals("1:1: ( (BRACKETOPEN)"));
+        assertTrue(lexer.nextToken().toString().equals("1:2: format (FORMAT)"));
+        assertTrue(lexer.nextToken().toString().equals("1:9: sort (SORT)"));
+        assertTrue(lexer.nextToken().toString().equals("1:13: ) (BRACKETCLOSE)"));
+        assertTrue(lexer.nextToken().toString().equals("1:15: fun (FUN)"));
+        assertTrue(lexer.nextToken().toString().equals("2:2: rule (RULE)"));
+        assertTrue(lexer.nextToken().toString().equals("2:7: -> (ARROW)"));
+        assertTrue(lexer.nextToken().toString().equals("2:10: rules (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().toString().equals("2:16: ->a?+-@$%^&*b (IDENTIFIER)"));
+        assertTrue(lexer.nextToken().isEof());
+      }
+    }
 
 ## Advanced lexing
 
@@ -62,3 +188,4 @@ In our example, we create the following file <tt>AriTokenData.java</tt>:
 **TODO**: things to discuss:
 * what's there
 * how to finish our parser generator
+
