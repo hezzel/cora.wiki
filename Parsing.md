@@ -193,23 +193,53 @@ Here, instead of supporting the character <tt>-</tt> outright, we support it onl
 
 But now suppose that you are not such a hero with regular expressions. It is actually often possible to avoid complex regular expressions and instead _combine_ lexers to great effect.
 
-Lexers are designed using the _adapter_ pattern.  That is, we can make a class <tt>NewLexer</tt> which takes an existing lexer as an argument, and whenever <tt>nextToken()</tt> is called, it either delegates the call to the internally kept lexer, or does something of its own.
+Lexers are designed using the _adapter_ pattern.  That is, we can make alternative classes implementing Lexer which take an existing Lexer as an _argument_, delegate some work to it, but _adapt_ the results.  For example, we would ideally make something like the following (warning: deliberately not complete!)
 
+    class ArrowSensitiveLexer implements Lexer {
+      private Lexer _mylexer;
+      Token _saved;
 
-**TODO**: things to discuss:
-* Using the adapter pattern for flexibility
-* How to manually update a lexer (for example: splitting a token by taking an infix token out of it)
-* What's a ModeLexer and how do you use it
-* Adding multiline tokens to our lexer
-* Adding nested comments to our lexer
-* Adding strings (including error tokens) to our lexer
+      public ArrowSensitiveLexer(Lexer l) {
+        _mylexer = l;
+        _saved = null;
+      }
+      
+      public Token nextToken() {
+        Token ret = _saved == null ? _mylexer.nextToken() : _saved;
+        _saved = null;
+        if (!ret.getName().equals(AriTokenData.IDENTIFIER)) return ret;
+        if (ret.indexOf("->") < 0) return ret;
+        // TODO: split ret.getText() into identifiers and arrows, return the first, and store the rest as one token in _saved
+      }
+    }
+
+To do this sort of thing, <tt>parser.lib</tt> provides several pre-existing Lexer-adapters and inheritables. In our case, rather than finishing the code above (which would require manually messing with tokens), we will use the <tt>TokenEditLexer</tt>. This abstract class handles the logic in <tt>nextToken()</tt>, and only requires the inheriting class to specify which tokens it should pay attention to, and what should be done with them.
+
+**TODO**: example of AriTokenLexer and how to use it (and the remark that we can also track a set of infix symbols, which can be changed on the fly)
+
+### error lexers
+
+### changeable and unchangeable lexers
+
+**TODO**: there are three kinds of lexers; what are they and how you use them
+
+### multiline tokens
+
+### (nested) comments
+
+### (maybe) strings
 
 ## Parsing
 
-**TODO**: things to discuss:
-* what's an ErrorCollector and how does it work
-* what's a ParsingStatus and how does it work
-* charlie.parser.Parser and setting up our parser generator
+**TODO**: describe the overall idea
+
+### ErrorCollector
+
+### ParsingStatus
+
+### charlie.parser.Parser
+
+### parser example
 
 ## Reading
 **TODO**: things to discuss:
