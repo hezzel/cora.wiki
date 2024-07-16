@@ -26,9 +26,7 @@ The first step is to define a lexer.  A lexer reads a file or string, and turns 
 
 It is worth noting that a lexer does _not_ read a whole file or string in one go: the text is read token by token, so there is never a long list of tokens in memory, and the programmer could make changes to the lexer after any given token).  When reading a file, there is never more than one line read into memory.
 
-### Setting up the tokens
-
-We start by setting up the tokens.  This is done by (a) creating a number of string constants identifying the names of the tokens we will use, and (b) defining a regular expression for each token. The possible components of regular expressions in Java are explained in https://docs.oracle.com/javase/8/docs/api/java/util/regex/Pattern.html .
+The core part of defining a lexer is setting up the tokens.  This is done by (a) creating a number of string constants identifying the names of the tokens we will use, and (b) defining a regular expression for each token. The possible components of regular expressions in Java are explained in https://docs.oracle.com/javase/8/docs/api/java/util/regex/Pattern.html .
 
 In our example, we create the following file <tt>AriTokenData.java</tt>:
 
@@ -168,8 +166,37 @@ One of the advantage of separating lexing and parser is that we can unit test th
 
 ## Advanced lexing
 
+If a lexer like the one above satisfies your need, feel free to skip on to the section on parsing. However, for those cases where more is required, we here discuss the other support for defining lexers.
+
+### Complex regular expressions
+
+In our language, -> is an ARROW token, but ->a is an IDENTIFIER.  Suppose that this is not what we want: we do _not_ want to allow -> to occur: any such occurrence should be marked as an ARROW. So the string "a->b" would then be lexed as IDENTIFIER, ARROW, IDENTIFIER.
+
+This is difficult to do in a regular expression if we do still want to allow both - and > to occur inside an identifier, but it is possible using _lookahead_.  Our lexer works as desired if we replace the definition of <tt>legalchar</tt> by:
+
+    private static String _legalchar = "~|!|@|\\$|%|\\^|&|\\*|_|(-(?!>))|\\+|=|<|>|\\.|\\?|\\/";
+
+Here, instead of supporting the character <tt>-</tt> outright, we support it only if not followed by a <tt>></tt>. Java regular expressions also support lookbehind.  We can see that this works using the test:
+
+    @Test
+    public void testIdentifierCanStartWithArrow() throws LexerException {
+      Lexer lexer = createLexer("->c->ab->");
+      assertTrue(lexer.nextToken().toString().equals("1:1: -> (ARROW)"));
+      assertTrue(lexer.nextToken().toString().equals("1:3: c (IDENTIFIER)"));
+      assertTrue(lexer.nextToken().toString().equals("1:4: -> (ARROW)"));
+      assertTrue(lexer.nextToken().toString().equals("1:6: ab (IDENTIFIER)"));
+      assertTrue(lexer.nextToken().toString().equals("1:8: -> (ARROW)"));
+    }
+
+
+### Lexer adapters
+
+But now suppose that you are not such a hero with regular expressions. It is actually often possible to avoid complex regular expressions and instead _combine_ lexers to great effect.
+
+Lexers are designed using the _adapter_ pattern.  That is, we can make a class <tt>NewLexer</tt> which takes an existing lexer as an argument, and whenever <tt>nextToken()</tt> is called, it either delegates the call to the internally kept lexer, or does something of its own.
+
+
 **TODO**: things to discuss:
-* Fixing the regular expression for -> to disallow ->a a an identifier
 * Using the adapter pattern for flexibility
 * How to manually update a lexer (for example: splitting a token by taking an infix token out of it)
 * What's a ModeLexer and how do you use it
