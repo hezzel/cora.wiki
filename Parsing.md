@@ -179,7 +179,7 @@ This is difficult to do in a regular expression if we do still want to allow bot
 Here, instead of supporting the character <tt>-</tt> outright, we support it only if not followed by a <tt>></tt>. Java regular expressions also support lookbehind.  We can see that this works using the test:
 
     @Test
-    public void testIdentifierCanStartWithArrow() throws LexerException {
+    public void testIdentifierCanNOTStartWithArrow() throws LexerException {
       Lexer lexer = createLexer("->c->ab->");
       assertTrue(lexer.nextToken().toString().equals("1:1: -> (ARROW)"));
       assertTrue(lexer.nextToken().toString().equals("1:3: c (IDENTIFIER)"));
