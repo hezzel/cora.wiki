@@ -213,11 +213,75 @@ Lexers are designed using the _adapter_ pattern.  That is, we can make alternati
       }
     }
 
-To do this sort of thing, <tt>parser.lib</tt> provides several pre-existing Lexer-adapters and inheritables. In our case, rather than finishing the code above (which would require manually messing with tokens), we will use the <tt>TokenEditLexer</tt>. This abstract class handles the logic in <tt>nextToken()</tt>, and only requires the inheriting class to specify which tokens it should pay attention to, and what should be done with them.
+To do this sort of thing, <tt>parser.lib</tt> provides several pre-existing Lexer-adapters and inheritables. In our case, rather than finishing the code above (which would require manually messing with tokens), we will use the <tt>TokenEditLexer</tt>. This abstract class handles the logic in <tt>nextToken()</tt>, and only requires the inheriting class to specify which tokens it should pay attention to, and what should be done with them.  Thus, we would add the following code in <tt>AriTokenData.java</tt>:
 
-**TODO**: example of AriTokenLexer and how to use it (and the remark that we can also track a set of infix symbols, which can be changed on the fly)
+    public static class AriSplitLexer extends TokenEditLexer {
+      public AriSplitLexer(Lexer lexer) {
+        super(lexer, IDENTIFIER);
+      } 
+ 
+      protected void modifyToken(Token token) throws LexerException {
+        String txt = token.getText();
+        int index = txt.indexOf("->");
+        int offset = 0;
+        while (index >= 0) {
+          if (index > offset) storeToken(token, offset, IDENTIFIER, txt.substring(offset, index));
+          storeToken(token, index, ARROW, "->");
+          offset = index + 2;
+          index = txt.indexOf("->", offset);
+        }
+        if (offset < txt.length()) storeToken(token, offset, IDENTIFIER, txt.substring(offset));
+      } 
+    }
 
-### error lexers
+We also replace <tt>getStringLexer</tt> by:
+
+    public static Lexer getStringLexer(String str) {
+      Lexer lexer = LexerFactory.createStringLexer(tokens, str);
+      lexer = new AriSplitLexer(lexer);
+      return lexer;
+    }
+
+And do similar for <tt>getFileLexer</tt>.
+
+In the <tt>AriSplitLexer</tt>, the constructor tells the inherited class which lexer should be used as a basis, and which token to pay attention to.  Then whenever nextToken() is called, lexer.nextToken() is investigated: if this returns anything other than IDENTIFIER the token is returned unmodified, but if it returns IDENTIFIER then modifyToken() is called.  We have implemented this function to store all the identifers and arrows occurring in the given token separately.  Subsequent calls to nextToken() will now return the stored tokens (unmodified, even if they are IDENTIFIERs) until the stored tokens are exhausted, and the next token is read from lexer (and potentially passed to modifyToken).
+
+Here, <tt>storeToken</tt> takes an existing token and an offset, token name and text, and creates a new token with the given name and text, starting _offset_ positions to the right of the position of the given token.
+
+While here we used a TokenEditLexer simply to avoid having to write a complicated regular expression, their potential is much greater. For example, there is nothing stopping us from creating a TokenEditLexer that checks for infix symbols from a given list of user-defined strings that might be dynamically updated even during parsing.
+
+### Error lexers
+
+So what else can we do with these lexers? Well, there's no obvious limit because you can just define your own Lexer that takes a given Lexer as an argument, but for many practical situations default lexer adapters have been defined.
+
+An example that we may want to use is the _error lexer_. In our example token list, it is very possible to write something that cannot be tokenised into legal tokens -- for example unicode characters or something like ######. This will return a CATCHALL token, but we may not want to deal with that when we are writing a parser. So, let us throw an error whenever we encounter such a token.
+
+We do this by updating our lexer as follows:
+
+    public static Lexer getStringLexer(String str) {
+      Lexer lexer = LexerFactory.createStringLexer(tokens, str);
+      lexer = new AriSplitLexer(lexer);
+      lexer = LexerFactory.createErrorLexer(lexer, Token.CATCHALL,
+        "Unexpected symbol: @TEXT@. This symbol is not permitted in an ARI input file.");
+      return lexer;
+    }
+
+(And similar for <tt>getFileLexer</tt>.) Now when we for example try to parse the string <tt>" #"</tt>, we get the following error message:
+
+    charlie.parser.lib.LexerException: 1:2: Unexpected symbol: #. This symbol is not permitted in an ARI input file.
+
+The syntax to create an Error lexer is simply LexerFactory.createErrorLexer([existing lexer from which we will read tokens], [name of the token for which an error should be generated if it occurs], [string to print when a token with this name is encountered]). In the string, any occurrence of @TEXT@ is replaced by the text of the illegal token.
+
+After the illegal token is encountered, the lexer does move past this token before throwing a LexerException; hence, the next call to nextToken() will return the next token, not another exception:
+
+    @Test
+    public void testIdentifierCannotStartWithDigit() throws LexerException {
+      Lexer lexer = createLexer("1ab3");
+      assertThrows(LexerException.class, () -> lexer.nextToken());
+      assertTrue(lexer.nextToken().toString().equals("1:2: ab3 (IDENTIFIER)"));
+    }
+
+Of course, while we here used the "catch all" token that should usually be represented by an error, you can define your own tokens that should result in an exception. Typical examples are unterminated strings, or non-existing escape codes.
 
 ### changeable and unchangeable lexers
 
