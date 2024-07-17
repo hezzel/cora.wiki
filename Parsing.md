@@ -31,9 +31,7 @@ The core part of defining a lexer is setting up the tokens.  This is done by (a)
 In our example, we create the following file <tt>AriTokenData.java</tt>:
 
     import java.io.IOException;
-    import charlie.parser.lib.Token;
-    import charlie.parser.lib.LexerFactory;
-    import charlie.parser.lib.Lexer;
+    import charlie.parser.lib.*;
     
     /** 
      * This file defines the tokens used to lex and parse a file or string using the higher-order
@@ -188,7 +186,6 @@ Here, instead of supporting the character <tt>-</tt> outright, we support it onl
       assertTrue(lexer.nextToken().toString().equals("1:8: -> (ARROW)"));
     }
 
-
 ### Lexer adapters
 
 But now suppose that you are not such a hero with regular expressions. It is actually often possible to avoid complex regular expressions and instead _combine_ lexers to great effect.
@@ -283,9 +280,37 @@ After the illegal token is encountered, the lexer does move past this token befo
 
 Of course, while we here used the "catch all" token that should usually be represented by an error, you can define your own tokens that should result in an exception. Typical examples are unterminated strings, or non-existing escape codes.
 
-### changeable and unchangeable lexers
+### Changeable and unchangeable lexers
 
-**TODO**: there are three kinds of lexers; what are they and how you use them
+We have seen how to use lexers directly, and how to adapt existing lexers. For the next part, it will be useful to know a bit more about the inner workings of these lexers.
+
+There are three different kinds of lexers:
+* Lexers: the base interface, and the only one we have used so far.  It only defines a function <tt>nextToken()</tt>, and gives no promises where this token comes from.
+* Changeable lexers (this interface extends Lexer): these lexers have the possibility to _change_ their token data (i.e., the regular expressions they look for and the corresponding token names). This allows a programmer to for instance define multiple modes.  To ensure that this is actually correct, all instances of ChangeableLexer must commit to not progressing the reading of file or string beyond the last token that was returned. This is why for instance a TokenEditLexer is _not_ a changeable lexer: if a long token is read but split in two, and then the internal token list is changed by the programmer, the next returned token would be incorrect as it still represents a token of the old list.
+* Token queues (this interface extends Lexer): these lexers explicitly have an option to push back (an arbitrary number of) tokens that have already been read. This is very useful when writing a parser, where it is often needed to know what the next few tokens are to be sure which grammar rule is applicable (as we will discuss later on this page).
+
+The lexers returned from <tt>LexerFactory.createStringLexer</tt> and <tt>LexerFactory.createFileLexer</tt> are both instances of ChangeableLexer.  For several of the other lexers (such as ErrorLexer), the LexerFactory will return a changeable version if the lexer we give it is changeable.  Thus, for instance the following works:
+
+    public static Lexer getStringLexer(String str) {
+      ChangeableLexer lexer = LexerFactory.createStringLexer(tokens, str);
+      lexer = LexerFactory.createErrorLexer(lexer, Token.CATCHALL,
+        "Unexpected symbol: @TEXT@. This symbol is not permitted in an ARI input file.");
+      Lexer lex = new AriSplitLexer(lexer);
+      return lex;
+    }
+
+Note that we have to move the creation of the AriSplitLexer _after_ the creation of the ErrorLexer now, because the ErrorLexer needs a changeable argument to be changeable itself.
+
+You can change the tokens used in a changeable lexer for instance as in the following example:
+
+    TokenFinder backup = _mychangeablelexer.getCurrentTokenData();
+    _mychangeablelexer.changeTokenData(LexerFactory.createTokenData(newtokens));
+    // do stuff with the alternative tokens
+    _mychangeablelexer.changeTokenData(backup);
+
+Of course, you don't have to save a backup: if the tokens are permanently changed, you can alter them on the fly.
+
+**Warning**: if you use lexer adapters on top of a changeable lexer, changing the tokens may make them meaningless. For example, if you have an error lexer looking for a BROKENSTRING token, and then change the token data to one that does not have BROKENSTRING, it will never throw errors.  So, make sure that in an updated token data, the same string names are used for tokens that the adapters are specifically looking for.
 
 ### multiline tokens
 
