@@ -289,17 +289,7 @@ There are three different kinds of lexers:
 * Changeable lexers (this interface extends Lexer): these lexers have the possibility to _change_ their token data (i.e., the regular expressions they look for and the corresponding token names). This allows a programmer to for instance define multiple modes.  To ensure that this is actually correct, all instances of ChangeableLexer must commit to not progressing the reading of file or string beyond the last token that was returned. This is why for instance a TokenEditLexer is _not_ a changeable lexer: if a long token is read but split in two, and then the internal token list is changed by the programmer, the next returned token would be incorrect as it still represents a token of the old list.
 * Token queues (this interface extends Lexer): these lexers explicitly have an option to push back (an arbitrary number of) tokens that have already been read. This is very useful when writing a parser, where it is often needed to know what the next few tokens are to be sure which grammar rule is applicable (as we will discuss later on this page).
 
-The lexers returned from <tt>LexerFactory.createStringLexer</tt> and <tt>LexerFactory.createFileLexer</tt> are both instances of ChangeableLexer.  For several of the other lexers (such as ErrorLexer), the LexerFactory will return a changeable version if the lexer we give it is changeable.  Thus, for instance the following works:
-
-    public static Lexer getStringLexer(String str) {
-      ChangeableLexer lexer = LexerFactory.createStringLexer(tokens, str);
-      lexer = LexerFactory.createErrorLexer(lexer, Token.CATCHALL,
-        "Unexpected symbol: @TEXT@. This symbol is not permitted in an ARI input file.");
-      Lexer lex = new AriSplitLexer(lexer);
-      return lex;
-    }
-
-Note that we have to move the creation of the AriSplitLexer _after_ the creation of the ErrorLexer now, because the ErrorLexer needs a changeable argument to be changeable itself.
+The lexers returned from <tt>LexerFactory.createStringLexer</tt> and <tt>LexerFactory.createFileLexer</tt> are both instances of ChangeableLexer.  Most of the others are _not_ changeable, because even though for instance the error lexer does not progress its input beyond the last read token, changing the underlying tokens would alter its functionality, and consequently introduce a kind of coupling that does not seem appropriate for library code.  However, you are of course free to make your own ChangeableLexer variations of such adapters.
 
 You can change the tokens used in a changeable lexer for instance as in the following example:
 
@@ -310,13 +300,45 @@ You can change the tokens used in a changeable lexer for instance as in the foll
 
 Of course, you don't have to save a backup: if the tokens are permanently changed, you can alter them on the fly.
 
-**Warning**: if you use lexer adapters on top of a changeable lexer, changing the tokens may make them meaningless. For example, if you have an error lexer looking for a BROKENSTRING token, and then change the token data to one that does not have BROKENSTRING, it will never throw errors.  So, make sure that in an updated token data, the same string names are used for tokens that the adapters are specifically looking for.
+### Multiline tokens
 
-### multiline tokens
+An important restriction of lexers in <tt>charlie.parser.lib</tt> is that files or strings are read one line at a time.  This means that the regular expression for a Token cannot match past a newline.  For most tokens this is fine, but it becomes problematic if we for instance want to support multiline comments or strings.
 
-### (nested) comments
+Fortunately, these sorts of tokens can usually be handled in a ChangeableLexer by temporarily switching tokens when the start of a potential multiline token is encountered.  To make this easy, the <tt>LongTokenLexer</tt> aims to support those multiline tokens that have a shape [start] [middle]* [end], where the regular expressions for [start], [middle] and [end] do not include newlines.
 
-### (maybe) strings
+To use this lexer adapter, set up a _changeable_ lexer which recognises the start of the long token as a token.  The LongTokenLexer should be initialised with the underlying lexer, starting token, regular expressions defining the middle and end point of the long token, and the name of the result token (or Token.SKIP if the whole long token should be skipped).
+
+Let us continue our AriTokenData example.  The actual definition of an "identifier" in the ari format also allows for tokens of the form |text|, where text is a string built of arbitrary characters, including newlines, but only excluding | and \. This can be set up as follows.  We update <tt>String tokens[]</tt> to include:
+
+    "\\|"                                   , "BAR",
+
+(We don't create a constant for this token name because it will never be returned.)
+
+Then we change our <tt>getStringLexer</tt> function as follows:
+
+    public static Lexer getStringLexer(String str) {
+      ChangeableLexer clexer = LexerFactory.createStringLexer(tokens, str);
+      clexer = LexerFactory.createLongTokenLexer(lexer, "BAR", "[^|\\\\]", "\\|", IDENTIFIER);
+      Lexer lexer = LexerFactory.createErrorLexer(lexer, Token.CATCHALL,
+        "Unexpected symbol: @TEXT@. This symbol is not permitted in an ARI input file.");
+      return new AriSplitLexer(lexer);
+    }
+
+Note that the order matters: we _first_ create a long token lexer, and _then_ an error lexer on top of it.  The other way around is not possible because the error lexer is not changeable (and if it was, it would mess up the error messages by catching occurrences of "\\" in the middle of a long token).
+
+### Comments
+
+Our example lexer already supports comments: whenever ; is typed, the rest of the string until the end of the line is a comment.  (In fact, in this regular expression we take advantage of the fact that matching is always until the end of the line.)
+
+However, many programming languages support _multiline comments_: comments of the form /* ... \*/ or (* ... \*).  We could handle this through a LongTokenLexer (which is given a token with the result name Token.SKIP), but what if _nested_ comments should be supported?  For example, what if /* this /* is */ a nested comment */ were allowed as a full comment?  This would be hard to do with a regular expresion.
+
+Again, we have a dedicated lexer adapter to solve this problem.  As an argument, it takes a lexer, and the token names for the start and end of a comment.  For example:
+
+    lexer = LexerFactory.createNestedCommentRemoverLexer(lexer, "COMMENTOPEN", "COMMENTCLOSE");
+
+The resulting lexer skips over any text in a nested comment block.  If instead you want a non-nested comment, this is similarly done using:
+
+    lexer = LexerFactory.createBasicCommentRemoverLexer(lexer, "COMMENTOPEN", "COMMENTCLOSE");
 
 ## Parsing
 
