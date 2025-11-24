@@ -8,7 +8,7 @@ Charlie has in-built support for parsing, through a three-step model:
 
 Unlike common approaches, lexing and parsing are not done through parser generators like Antlr, but rather use an internal library (in the <tt>charlie.parser.lib</tt> package).  This has the advantages of not requiring the programmer to learn a separate language to do quite complicated things and offering full flexibility to for instance change the lexer halfway through a file, but does mean some things are harder than they would be in a traditional parser generator.
 
-We will discuss how to use this package through the example of the basic "trs" format that has been used in competitions for some time (this parser is _not_ present in Charlie, since the format was extended, and we instead implement a parser that can handle both unsorted and many-sorted TRSs at the same time). This format is defined by:
+We will discuss how to use this package through the example of the higher-order "ari" format that is the standard in the higher-order termination competition. (At the time of writing, this format was present in Charlie, but it may have been extended since then.) This format is defined by:
 
     trs ::= (FORMAT higher-order) sort+ fun+ hrule+
     sort ::= (SORT IDENTIFIER )
