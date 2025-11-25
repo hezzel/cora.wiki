@@ -13,11 +13,45 @@ We say that a type is:
 * _simple_ if it is built exclusively from base types and the arrow constructor (i.e., no type variables or sort constructors with arity > 0) are used in its construction)
 * _monomorphic_ if it is built without type variables
 
+### In Charlie
+
+Types are defined in charlie.types.Type.  This is a sealed interface to allow for pattern matching; e.g.:
+
+```
+int len = switch(type) {
+  case Base(String name) -> 0;
+  case Data(String name, FixedList<Type> args) -> args.size();
+  case Arrow(Type left, Type right) -> 2;
+  case TVar(String name) -> 0;
+}
+```
+
+Alternatively (and perhaps more practically in many applications), one can inspect types using functions such as:
+
+* ```Type::isBaseType()```, ```Type::isArrowType()```, ```Type::isDataType()```, ```Type::isVariableType()```, ```Type::isSort()```
+* ```Type::queryNumberSubtypes()``` and ```Type::querySubtype(int index)``` to get subtypes (warning: subtypes are counted from 1, so for instance if type is σ → τ then ```type.querySubtype(1)``` returns σ and ```type.querySubtype(2)``` returns τ.
+* ```Type::isSimple()```, ```Type::isMonomorphic()``` and ```Type::isZeroSort()``` (this latter function checks that no arrows and type variables occur in it)
+
+Types can best be created through charlie.types.TypeFactory.  (We recommend reading through the file to see the available methods and their comments.)
+
+All types are immutable, so can be copied around as needed.
+
 ## Notation
 
 We usually omit the brackets on a base type (i.e., we just write c instead of c()).
 
-The type arrow is right-associative, so σ → τ → ρ should be read as σ → (τ → ρ).  Note that all types can be written as σ1 → ... → σn → τ where τ is either a sort or a type variable (and n ≥ 0).
+The type arrow is right-associative, so σ → τ → ρ should be read as σ → (τ → ρ).  Note that all types can be written as σ1 → ... → σn → τ where τ is either a sort or a type variable (and n ≥ 0). We call n the _arity_ of this type.
+
+### In Charlie
+
+If type is σ1 → ... → σn → τ with τ not an arrow type, then
+
+* ```type.queryArity()``` returns n
+* ```type.queryOutputType()``` returns τ
+
+Types can be printed using charlie.types.TypePrinter or any class inheriting it; by default, the above notation will be used, but it is possible to write classes inheriting TypePrinter that deviate from this.
+
+_Warning:_ the default Type::toString() function is meant for debugging and unit testing, and should typically not be used when printing to users! Users may use a variety of output styles (e.g. a bash window or html output), and may not be able to view the inherent unicode in the default toString() functionality correctly.  If you are using an instance of charlie.printer.Printer, it is set up directly with a suitable TypePrinter for the style of printing you are using.
 
 ## Theory types
 
@@ -27,57 +61,50 @@ Then, a _theory sort_ is one of the base types c ∈ S{theory}.
 A _theory type_ is a type built only from base types and arrows.
 Note that theory types are by definition simple.
 
+### In Charlie
+
+There are currently three theory sorts: Int, Bool and String. All of these can be created through the TypeFactory:
+
+* ```TypeFactory.intSort```
+* ```TypeFactory.boolSort```
+* ```TypeFactory.stringSort```
+
+It is possible that additional theory sorts -- or support for user-defined theory sorts -- will be added in the future.
+
+Relevant functions are:
+
+* ```Type::isTheoryType()```
+* ```Type::isBaseTheoryType()``` (this returns whether the type is an element of S{theory})
+
+## Type order
+
+The _order_ of a type is recursively defined as follows:
+
+* order(ι) = 0 for ι a base type
+* order(c(σ1,...,σn)) = max(order(σ1),...,order(σn))
+* order(σ → τ) = max(order(σ)+1, order(τ))
+* order($α) = ∞ for $α a type variable
+
+### In Charlie
+
+The type order of a type can be queried using ```Type::queryTypeOrder()```.  However, instead of infinity this method returns INTEGER.MAX_VALUE for any non-monomorphic type.
+
 ## Type substitutions
 
 A _type substitution_ is a partial function from TYPEVARS to TYPES.  A type substitution subst is applied to a type by replacing each occurrence of a variable in its domain, by the corresponding value.
 
 So for example, for a type σ = c($a, $b) → $a, with $a and $b type variables, and a subtitution subst = [$a := Int, $c := List -> Bool], applying subst to σ yields c(Int, $b) → Int.  We say that this new type is an _instance_ of σ.
 
-## In Charlie
+### In Charlie
 
-Types are defined in charlie.types.
+To find the type variables that occur in a given type, create a (mutable) Set<TVar> and use: ```type.storeTypeVariables(set)```
 
-The following classes are the most relevant:
+To apply a type substitution to a type, use: ```type.instantiate(subst)``` (here, a substitution is a Map<TVar,Type>).
 
-* The class charlie.types.Type represents types.
-* Types can be constructed using charlie.types.TypeFactory.
-* Types can be printed using charlie.types.TypePrinter or any class inheriting it. (The built-in toString() function is meant for debugging and unit testing, and should typically not be used when printing to users, if only because you cannot be sure their output style supports the inherent unicode.)
+To find out if there is a type substitution subst so that applying subst to typea would yield typeb, create a (mutable) Map<TVar,Type> subst, and use: ```typea.match(typeb, subst)```
 
-We recommend reading the comments in both Type and TypeFactory.
-All types are immutable, so can be copied around as needed.
+## Final implementation notes regarding types
 
-Some notes:
-
-Sort constructors are defined by their (String) name. So, in theory they are not restrained by the set SORTS, and there can be infinitely many; moreover, sort constructors do not carry an arity. Instead, it is the responsibility of the classes creating or using types to ensure that sort constructors are used consistently. This is for instance done in the TRS module.
+Sort constructors are defined by their (String) name. So, in theory they are not restrained by the set SORTS, and there can be infinitely many; moreover, sort constructors do not carry an arity so it is possible to create both c(a) and c(a,b) (for instance). Instead, it is the responsibility of the classes creating or using types to ensure that sort constructors are used consistently. This is for instance done in the TRS module.
 
 Type variables are also defined by their (String) name, and are always printed with $ in front of their name. Within the Cora parser and output, the $ is what distinguishes type variables from base types, so in principle base types that start with a $ should never be created (although it is permitted for instance for the sake of error handling).
-
-The Type class is _sealed_ and all its instances are records, so you can do pattern matching on types using switch.
-
-There are currently three theory sorts: Int, Bool and String. All of these can be created through the TypeFactory. It is possible that additional theory sorts -- or support for user-defined theory sorts -- will be added in the future.
-
-## Restricted applications
-
-In many cases, programmers may wish to write tools for limitations of the formalism.  Particular cases are:
-
-### Unsorted term rewriting systems
-
-In this case, there is only one sort: the base type "o".
-The only types that are considered are o itself, and arrow types of the form o → ... → o → o.
-
-Most relevant functions are:
-
-* Base osort = TypeFactory.defaultSort;
-* Type arrowtype = TypeFactory.createDefaultArrow(int n); // creates o → ... → o → o with n arrows, so in total n+1 os
-* type.queryArity() // returns the number of arrows in the given type
-
-### Many-sorted term rewriting systems.
-
-In this case, the only sorts are base types, and the only types that are considered are of the form base1 → ... → basen → base, with n ≥ 0.
-
-Most relevant functions are:
-
-* Base mysort = TypeFactory.createSort(String name);
-* Type arrowtype = TypeFactory.createSortDeclaration(List<Base> inputs, Base output)
-* type.queryArity() // returns n if type = base1 → ... → basen → base
-* maybe: type.querySubtype(1) returns base1 if type = base1 → ... → basen → base, and type.querySubtype(2) returns base2 → ... → basen → base
