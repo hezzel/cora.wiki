@@ -93,15 +93,18 @@ The type order of a type can be queried using ```Type::queryTypeOrder()```.  How
 
 A _type substitution_ is a partial function from TYPEVARS to TYPES.  A type substitution subst is applied to a type by replacing each occurrence of a variable in its domain, by the corresponding value.
 
-So for example, for a type σ = c($a, $b) → $a, with $a and $b type variables, and a subtitution subst = [$a := Int, $c := List -> Bool], applying subst to σ yields c(Int, $b) → Int.  We say that this new type is an _instance_ of σ.
+So for example, for a type σ = c($a, $b) → $a, with $a and $b type variables, and a substitution subst = [$a := Int, $c := List -> Bool], applying subst to σ yields c(Int, $b) → Int.  We say that this new type is an _instance_ of σ.
 
 ### In Charlie
 
-To find the type variables that occur in a given type, create a (mutable) Set<TVar> and use: ```type.storeTypeVariables(set)```
+To find the type variables that occur in a given type, use ```type.getTypeVariables()``` .  Alternatively, to add them to an existing (mutable) Set<TVar>, use: ```type.storeTypeVariables(set)```
 
-To apply a type substitution to a type, use: ```type.instantiate(subst)``` (here, a substitution is a Map<TVar,Type>).
+Type substitutions are _not_ implemented in the types package: we only have two interfaces:
+* ```Type.ISubstitution { public Type get(TVar alpha); }``` Here, the ```get``` method should return a type for variables in the domain, and null for variables not in the domain.  This can easily be implemented by a simple wrapper around a Map<TVar,Type>, or you could use ```charlie.substitution.MutableSubstitution``` (or ```charlie.substitution.Substitution.of(...)```)
+* ```Type.MSubstitution extends ISubstitution { public boolean extend(TVar key, Type v); }```  This is an extension of ```ISubstitution``` that allows the substitution to be extended by adding type variables to its domain that were not previously in it.  The method ```extend```, when given a key that is not yet in its domain, should extend the substitution to include the mapping ```key:=v``` and return true.  It is not relevant what happens when ```extend``` is called with a key that _is_ already in the domain.
 
-To find out if there is a type substitution subst so that applying subst to typea would yield typeb, create a (mutable) Map<TVar,Type> subst, and use: ```typea.match(typeb, subst)```
+
+To apply a type substitution to a type, use: ```type.substitute(ISubstitution subst)``` . To find out if there is a type substitution subst so that applying subst to typea would yield typeb, use: ```typea.match(typeb, MSubstitution subst)``` .
 
 ## Final implementation notes regarding types
 
