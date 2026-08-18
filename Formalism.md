@@ -51,30 +51,13 @@ If type is σ1 → ... → σn → τ with τ not an arrow type, then
 
 Types can be printed using charlie.types.TypePrinter or any class inheriting it; by default, the above notation will be used, but it is possible to write classes inheriting TypePrinter that deviate from this.
 
-_Warning:_ the default Type::toString() function is meant for debugging and unit testing, and should typically not be used when printing to users! Users may use a variety of output styles (e.g. a bash window or html output), and may not be able to view the inherent unicode in the default toString() functionality correctly.  If you are using an instance of charlie.printer.Printer, it is set up directly with a suitable TypePrinter for the style of printing you are using.
+### Printing types in Charlie
 
-## Theory types
+_Warning:_ the default Type::toString() function is meant for debugging and unit testing, and should not be used when printing to users! Users may use a variety of output styles (e.g. a bash window or html output), and each of these ways may require a different style of printing; in particular the way the arrow should be printed can vary greatly (e.g., whether we should use Unicode, an arrow "->" or something that does _not_ contain > for use in HTML output).
 
-We additionally assume given a set S{theory} ⊆ SORTS of sort constructors with arity 0.
+Instead, outputting a type to the user should be done using an instance of TypePrinter; at the start of the program you can then choose an appropriate TypePrinter based on user preferences.  If you are using an instance of charlie.printer.Printer, it is set up directly with a suitable TypePrinter for the style of printing you are using.
 
-Then, a _theory sort_ is one of the base types c ∈ S{theory}.
-A _theory type_ is a type built only from base types and arrows.
-Note that theory types are by definition simple.
-
-### In Charlie
-
-There are currently three theory sorts: Int, Bool and String. All of these can be created through the TypeFactory:
-
-* ```TypeFactory.intSort```
-* ```TypeFactory.boolSort```
-* ```TypeFactory.stringSort```
-
-It is possible that additional theory sorts -- or support for user-defined theory sorts -- will be added in the future.
-
-Relevant functions are:
-
-* ```Type::isTheoryType()```
-* ```Type::isBaseTheoryType()``` (this returns whether the type is an element of S{theory})
+If the default toString() functionality is problematic, you can change the default TypePrinter that is used to generate it, by setting TypePrinter.DEBUGPRINTER to some other instance of TypePrinter at the start of program execution or a unit test. In the case of unit tests, do set it back afterwards, though, since a lot of unit tests assume the default implementating, so changing the DEBUGPRINTER will cause a lot of tests to fail.
 
 ## Type order
 
@@ -99,10 +82,9 @@ So for example, for a type σ = c($a, $b) → $a, with $a and $b type variables,
 
 To find the type variables that occur in a given type, use ```type.getTypeVariables()``` .  Alternatively, to add them to an existing (mutable) Set<TVar>, use: ```type.storeTypeVariables(set)```
 
-Type substitutions are _not_ implemented in the types package: we only have two interfaces:
+Type substitutions are _not_ implemented in the types package: instead, there are two interfaces:
 * ```Type.ISubstitution { public Type get(TVar alpha); }``` Here, the ```get``` method should return a type for variables in the domain, and null for variables not in the domain.  This can easily be implemented by a simple wrapper around a Map<TVar,Type>, or you could use ```charlie.substitution.MutableSubstitution``` (or ```charlie.substitution.Substitution.of(...)```)
-* ```Type.MSubstitution extends ISubstitution { public boolean extend(TVar key, Type v); }```  This is an extension of ```ISubstitution``` that allows the substitution to be extended by adding type variables to its domain that were not previously in it.  The method ```extend```, when given a key that is not yet in its domain, should extend the substitution to include the mapping ```key:=v``` and return true.  It is not relevant what happens when ```extend``` is called with a key that _is_ already in the domain.
-
+* ```Type.MSubstitution extends ISubstitution { public boolean extend(TVar key, Type v); }```  This is an extension of ```ISubstitution``` that allows the substitution to be extended by adding type variables to its domain that were not previously in it.  The method ```extend```, when given a key that is not yet in its domain, should extend the substitution to include the mapping ```key:=v``` and return true.  It is not relevant what happens when ```extend``` is called with a key that _is_ already in the domain, since this will never happen.
 
 To apply a type substitution to a type, use: ```type.substitute(ISubstitution subst)``` . To find out if there is a type substitution subst so that applying subst to typea would yield typeb, use: ```typea.match(typeb, MSubstitution subst)``` .
 
