@@ -93,3 +93,27 @@ To apply a type substitution to a type, use: ```type.substitute(ISubstitution su
 Sort constructors are defined by their (String) name. So, in theory they are not restrained by the set SORTS, and there can be infinitely many; moreover, sort constructors do not carry an arity so it is possible to create both c(a) and c(a,b) (for instance). Instead, it is the responsibility of the classes creating or using types to ensure that sort constructors are used consistently. This is for instance done in the TRS module.
 
 Type variables are also defined by their (String) name, and are always printed with $ in front of their name. Within the Cora parser and output, the $ is what distinguishes type variables from base types, so in principle base types that start with a $ should never be created (although it is permitted for instance for the sake of error handling).
+
+# Terms
+
+## Definition
+
+To define _terms_, we assume given the following disjoint sets:
+* SYMBOLS of function symbol names (notation: f in SYMBOLS)
+* BINDERS of binders, each binder equipped with a type (notation: x :: type in BINDERS)
+* METAVARS of meta-variables, each meta-variable equipped both with a type, and an arity with 0 ≤ arity ≤ arity(type) (notation: x :: (n, σ1 → ... → σn → τ) in METAVARS)
+
+The set of polymorphic terms is now defined as the set of all expressions s such that s :: σ can be derived for some σ in TYPES 
+* if f ∈ SYMBOLS and σ ∈ TYPES, then f_σ :: σ (f_σ is a _function symbol_)
+* if x :: σ ∈ BINDER, then x :: σ (x is a _binder_)
+* if s :: σ → τ and t :: σ then s(t) :: τ (s(t) is an _application_)
+* if x :: σ ∈ BINDERS and s :: τ then λx.s :: σ → τ (λx.s is an _abstraction_)
+* if Z :: (n, σ_1 → ... → σ_n → τ) ∈ METAVARS and s_i :: σ_i for 1 ≤ i ≤ n, then Z[s_1,...,s_n] :: τ (Z[s_1,...,s_n] is a _meta-application_)
+
+### Variables
+
+We define the set VARIABLES := BINDERS ∪ { x :: type | x :: (0,type) in METAVARS }, and say that a term is a _variable_ if it is either a binder, or a meta-application Z[s_1,...,s_n] with n = 0.  If n = 0 we will typically indicate this variables just as Z rather than Z[].
+
+We call meta-variables Z either _non-binder variables_ (if Z has arity 0) or _higher meta-variables_ (if Z has arity > 0).
+
+Binders and meta-variables serve different purposes, with binders used in abstractions, and meta-variables used for matching. In many forms of term rewriting, higher meta-variables are not considered, so in those cases we only have variables.
