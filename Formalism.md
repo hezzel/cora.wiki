@@ -103,28 +103,31 @@ To define _terms_, we assume given the following disjoint sets:
 * BINDERS of binders, each binder equipped with a type (notation: x :: type in BINDERS)
 * METAVARS of meta-variables, each meta-variable equipped both with a type, and an arity with 0 ≤ arity ≤ arity(type) (notation: x :: (n, σ1 → ... → σn → τ) in METAVARS)
 
+We also define the set NONBVARS := { x :: type | x :: (0,type) in METAVARS } of _non-binder variables_: meta-variables of arity 0.
+
 The set of polymorphic terms is now defined as the set of all expressions s such that s :: σ can be derived for some σ in TYPES using the following clauses:
 * [**function symbol**] if f ∈ SYMBOLS and σ ∈ TYPES, then f_σ :: σ (f_σ is a _function symbol_)
-* [**binder**] if x :: σ ∈ BINDERS, then x :: σ (x is a _binder_)
-* [**application**] if s :: σ → τ and t :: σ then s · t :: τ (s · t is an _application_)
+* [**binder**] if x :: σ ∈ BINDERS, then x :: σ (x is a _binder variable_)
+* [**non-binder variable**] if x :: σ ∈ NONBVARS, then x :: σ (x is a _non-binder variable_, or a _nullary meta-application_)
+* [**application**] if s :: σ_1 → ... → σ_n → τ with s not an application (that is, s not of the form h(q_1,...,q_k) with k > 0), and t_1 :: σ_1, ..., t_n :: σ_n, then s(t_1,...,t_n) :: τ (s(t_1,...,t_n) is an _application_)
 * [**abstraction**] if x :: σ ∈ BINDERS and s :: τ then λx.s :: σ → τ (λx.s is an _abstraction_)
 * [**meta-application**] if Z :: (n, σ_1 → ... → σ_n → τ) ∈ METAVARS, and s_i :: σ_i for 1 ≤ i ≤ n, then Z[s_1,...,s_n] :: τ (Z[s_1,...,s_n] is a _meta-application_)
 
 If s :: σ then we say that the type of s is σ; it is clear from this definition that every term has a unique type.
 
-### Variables
+### Variables and meta-variables
 
-We define the set VARIABLES := BINDERS ∪ { x :: type | x :: (0,type) in METAVARS }, and say that a term is a _variable_ if it is either a binder, or a meta-application Z[s_1,...,s_n] with n = 0.  If n = 0 we will typically indicate this variables just as Z rather than Z[].
+We define the set VARIABLES := BINDERS ∪ NONBVARS, and say that a term is a _variable_ if it is either a binder variable or a non-binder variable.
 
 We call meta-variables Z either _non-binder variables_ (if Z has arity 0) or _higher meta-variables_ (if Z has arity > 0).
+
+A term is a _meta-application_ if it is either a meta-application Z[s_1,...,s_n] with n > 0, or a non-binder variable, which may be denoted x[] as well.  Hence, every meta-application has the form Z[s_1,...,s_n] with n ≥ 0.
 
 Binders and meta-variables serve different purposes, with binders used in abstractions, and meta-variables used for matching. In many forms of term rewriting, higher meta-variables are not considered, so in those cases we only have variables.
 
 ### Functional notation
 
-We consider · left-associative, so all terms (whether they are applications or not) can in principle be written as s · t_1 ··· t_n with n ≥ 0, where s is not an application (so: s is a function symbol, variable, abstraction or meta-application). However, in the default printing functionality in Cora we never use the application operator · but rather use uncurried notation: s(t_1,...,t_n).
-
-Also in the remainder of this document, we will use this notation, with the implicit assumption that (1) n ≥ 0 and (2) s is not an application.
+If we allow n to be 0, every term can be uniquely written in the form h(s_1,...,s_n) where h is not an application; that is, h is a variable, function symbol, abstraction or meta-application.  In documentation both here and inside Cora, we will often implicitly use this notation.
 
 ### In Charlie
 
@@ -132,10 +135,12 @@ Also in the remainder of this document, we will use this notation, with the impl
 
 Terms themselves are defined in charlie.terms.Term. You can recognise the term structure through methods:
 * ```Term::isConstant()``` returns whether the term is a function symbol f_σ; if so, you can cast the term to the FunctionSymbol interface using ```Term::queryRoot()```.
-* ```Term::isVariable()``` returns whether the term is a variable x; if so, you can cast the term to the Variable interface using ```Term::queryVariable()```.
+* ```Term::isVariable()``` returns whether the term is a variable x; if so, you can cast the term to the Variable interface using ```Term::queryVariable()```, which can then be used to query if it is a binder or not (```Variable::isBinderVariable()```).
 * ```Term::isApplication()``` returns whether the term is an application h(s_1,...,s_n) with n > 0 and h not an application; if so, you can obtain the head h using ```Term::queryHead()```, argument i using ```Term::queryArgument(i)``` (with 1 ≤ i ≤ n), and query the number n through ```Term::queryNumberArguments()```. Alternatively, you can get [s_1,...,s_n] in an ArrayList using ```Term::listArguments()```, but this does cause a new list to be allocated so is likely less suitable for efficient iteration.
-* ```Term::queryAbstraction()``` returns whether the term is an abstraction λx.t; if so, you can obtain the binder x (cast to the Variable interface) through ```Term::queryVariable()'' and the subterm t through ```Term::queryAbstractionSubterm()```.
-* ```Term::isMetaApplication()``` returns whether the term is a meta-application F[s_1,...,s_n] with n > 0 (so this includes both meta-applications with higher arity and non-binder variables); if so, you can obtain the meta-variable (cast to the MetaVariable interface) through Term::queryMetaVariable(), argument s_i using ```Term::queryMetaArgument(i)``` (with 1 ≤ i ≤ n), and query the number n through ```Term::queryNumberMetaArguments()```. Alternatively, you can get [s_1,...,s_n] in an ArrayList using ```Term::listMetaArguments()```, but this does cause a new list to be allocated so is likely less suitable for efficient iteration.
+* ```Term::queryAbstraction()``` returns whether the term is an abstraction λx.t; if so, you can obtain the binder x (cast to the Variable interface) through ```Term::queryVariable()``` and the subterm t through ```Term::queryAbstractionSubterm()```.
+* ```Term::isMetaApplication()``` returns whether the term is a meta-application F[s_1,...,s_n] with n ≥ 0 (so this includes both meta-applications with higher arity and non-binder variables); if so, you can obtain the meta-variable (cast to the MetaVariable interface) through ```Term::queryMetaVariable()```, argument s_i using ```Term::queryMetaArgument(i)``` (with 1 ≤ i ≤ n), and query the number n through ```Term::queryNumberMetaArguments()```. Alternatively, you can get [s_1,...,s_n] in an ArrayList using ```Term::listMetaArguments()```, but this does cause a new list to be allocated so is likely less suitable for efficient iteration.
+
+If you call some of these query methods on a Term of a kind that does not define them (e.g., calling queryRoot() on a variable), then usually an ```InappropriatePatternDataException``` is thrown -- so always check the kind of term first before querying its components.  The main exceptions are that queryNumberArguments() and queryNumberMetaArguments() can be called on all kinds of terms (and just return 0 when not called on an application or meta-application respectively), and that calling any of the query methods other than ```queryArgument``` on an application causes the call to be forwarded to the head.  For example, calling queryRoot() on an application f(s_1,...s_n) returns f, and calling queryVariable() on (λx.s)(t_1,...,t_n) returns x.
 
 You can query the type of a term using ```Term::queryType()```.
 
@@ -143,7 +148,7 @@ You can query the type of a term using ```Term::queryType()```.
 
 A FunctionSymbol is simply a Term of the form f_σ. Aside from all the Term functionality, function symbols can be queried for their name (```FunctionSymbol::queryName()```) and the arity of their type (```FunctionSymbol::queryArity()```).
 
-FunctionSymbol is a separate interface that can be inherited by special kinds of constants that should be treated differently.  Hence, a function symbol also carries a "special" field, for a string that indicates a special purpose for the symbol (```FunctionSymbol::querySpecial()```). By default, function symbols have an empty "special" field, but for instance during analysis you may wish to create a new symbol with the same name as an existing symbol but marked as "DPSymbol" or something similar. Also theory symbols, which will be discussed later in the wiki, carry their own special field.
+FunctionSymbol is a separate interface that can be inherited by special kinds of constants that should be treated differently.  Hence, a function symbol also carries a "special" field, for a string that indicates a special purpose for the symbol (```FunctionSymbol::querySpecial()```). By default, function symbols have an empty "special" field, but for instance during analysis you may wish to create a new symbol with the same name as an existing symbol but marked as "DPSymbol" or something similar. Also theory symbols, which will be discussed later on, carry their own special field.
 
 Two function symbols are equal to each other if and only if their name, type _and_ special field are all equal.
 
@@ -153,7 +158,7 @@ Variables and meta-variables are collectively called _replaceables_.  While all 
 
 Hence, the interface charlie.terms.replaceable.Replaceable serves as a shared inherit for both Variable and MetaVariable. All Replaceables can be queried for their kind through ``Replaceable::queryReplaceableKind()```:
 * Replaceable.Kind.BINDER: an element of BINDERS
-* Replaceable.Kind.BASEVAR: a non-binder variable, so a meta-variable of arity 0
+* Replaceable.Kind.BASEVAR: an element of NONBVARS, so a meta-variable of arity 0
 * Replaceable.Kind.METAVAR: a meta-variable of arity > 0
 
 All replaceables have a type, an arity (binders have arity 0), and a default name, which can be queried using ```Replaceable::queryType()```, ```Replaceable::queryArity()```, and ```Replaceable::queryName()```. (Please note: _it is not guaranteed that the replaceable will be printed using that name!_ During printing, replaceables are routinely renamed, which is handled through charlie.terms.replaceable.Renaming, but that's a subject for a different wiki page.) All Replaceables are also comparable, and can therefore easily be used in for instance TreeMap domains.
@@ -165,3 +170,17 @@ Note that the Replaceable interface is meant to be used in situations where shar
 The ```Variable``` interface (which covers both binder and non-binder variables) simply combines the Term and Replaceable interfaces, but also defines a method ```Variable::isBinderVariable()``` to quickly check if a Variable is in the BINDERS set.
 
 The ```MetaVariable``` interface (which covers meta-variables of arity ≥ 0, so also includes non-binder variables) simply extends Replaceable, but also adds convenient functionality to query the types in a different form: for a meta-variable Z :: (n, σ_1 → ... → σ_n → τ), ```MetaVariable::queryInputType(i)``` will return the Type σ_i, and ```MetaVariable::queryOutputType()``` will return τ.
+
+#### TermFactory
+
+Building terms (including function symbols and variables) can be done using charlie.terms.TermFactory.  The most relevant functions are:
+
+* ```static FunctionSymbol TermFactory.createConstant(String f, Type σ)```: creates a function symbol f_σ, with special field set to ""
+* ```static Variable TermFactory.createBinder(String x, Type σ)```: creates a _binder_ variable type σ and default name x
+* ```static Variable TermFactory.createVar(String x, Type σ)```: creates a _non-binder_ variable with type σ and default name x
+* ```static MetaVariable TermFactory.createMetaVar(String Z, Type σ, int k)```: creates a _meta-variable_ with type σ, arity k and default name Z; note that if k = 0, this returns the same object as TermFactory.createVar(Z, σ); otherwise the result is not a Term
+* ```static Term createApp(Term head, List<Term> args)```: creates an application head(args_1,...,args_n).  If head is already an application s(t_1,...,t_k), then this instead creates s(t_1,...,t_k,args_1,...,args_n).  If head does not have a type σ_1 → ... → σ_n → τ where args_i :: σ_i, then a TypingException is thrown.
+* ```static Term createAbstraction(Variable x, Term t)```: creates an abstraction λx.t.  Note that x is required to be a _binder_ variable (but there is no separate interface for this).
+* ```static Term createMeta(MetaVariable Z, List<Term> args)```: creates the meta-application Z[args_1,...,args_n], provided the arity of Z is indeed n, and Z has a type σ_1 → ... → σ_n → τ with each args_i :: σ_i.  If either restriction is not the case, a TypingException is thrown.
+
+There are several other convenience functions to create terms; for example ```TermFactory.createApp(Term head, Term arg1, Term arg2)``` (which is especially useful in unit testing). If you are regularly constructing Terms, it is advised to read through the TermFactory to know all available options.
