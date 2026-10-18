@@ -209,6 +209,76 @@ The definition of terms is deliberately broad, to support a rather liberal kind 
   * [**pattern application**] if s :: σ_1 → ... → σ_n → τ with s a function symbol or binder, and t_1 :: σ_1, ..., t_n :: σ_n, then s(t_1,...,t_n) :: τ
 * An _applicative term_ does not use higher meta-applications or binders. (Note that this limitation also excludes abstractions.)  That is, an applicative term is constructed using [**function symbol**], [**non-binder variable**] and [**application**].
 * Hence, an _applicative pattern_ is either a non-binder variable or a functional term whose arguments are all patterns again.
-* A _first-order term_ is a applicative pattern of type order 0, whose immediate arguments are also first-order terms.  That is, an applicative term is constructed using the two closes:
+* A _first-order term_ is a applicative pattern of type order 0, whose immediate arguments are also first-order terms.  That is, an applicative term is constructed using the two clauses:
   * [**fovar**] if x :: ι ∈ NONBVARS and order(ι) = 0
   * [**forfunc**] if f ∈ SYMBOLS and ι ∈ TYPES and order(ι) = 0, and s_1 :: σ_1, ..., s_m :: σ_m, then f_{σ_1 → ... → σ_m → ι}(s_1,...,s_m) :: ι
+
+### Replaceables in a term
+
+In many forms of analysis it is relevant which variables and meta-variables appear in a term.  For a term s, we define FMV(s) as the set of all meta-variables that occur in it.  We define FV(s) as the set of _free_ variables that occur in it (that is, unbound by a lambda); formally, that is:
+
+* FV(f_σ) = { }
+* FV(x) = { x } for x :: σ ∈ BINDERS ∪ NONBVARS
+* FV(h(s_1,...,s_n)) = FV(h) ∪ FV(s_1) ∪ ... ∪ FV(s_n)
+* FV(λx.s) = FV(s) \ { x } ← note that this is the case that ensures that variables that only occur bound by a lambda are not counted
+* FV(Z⟨s_1,...,s_k⟩) = FV(s_1) ∪ ... FV(s_k) if k > 0
+
+We define TVar(s) as the set of type variables that occur in s, whether in the subscript σ of some function symbol f_σ, or in the type of a variable or meta-variable.
+
+We say that a term s is:
+
+* _ground_ if both FV(s) and FMV(s) are empty
+* _closed_ if FV(s) contains only non-binder variables
+* _monomorphic_ if TVar(s) is empty.
+* _linear_ if no meta-variable occurs more than once in it (this includes variables in NONBVARS)
+
+### In Charlie
+
+The additional term shapes can be checked and decomposed as follows:
+* ```Term::isFunctionalTerm()``` returns whether the term is a functional term f_σ(s_1,...,s_n); if so, ```Term::queryRoot()``` returns its root symbol f_σ, ```Term::queryNumberArguments()``` returns n, and for 1 ≤ i ≤ n, ```Term::queryArgument(i)``` returns s_i.
+* ```Term::isVarTerm()``` returns whether the term is a varterm x(s_1,...,s_n); if so, ```Term::queryVariable()``` returns its variable x, and ```Term::queryNumberArguments()```, ```Term::queryArgument(i)``` work as expected.
+* ```Term::isBetaRedex()``` returns whether the term is a beta-redex (λx.t)(s_0,...,s_n).  Since this is an application, the usual checks for applications work to acquire its argument.  The binder x can also be found using ```Term::queryVariable()```.
+* To see if a term ```s``` is a meta-application, use ```s.queryHead().isMetaApplication()```. There is no dedicated function to check this since it is so rarely useful. Still, since many of the calls of applications are passed on the application's head, for a meta-application Z⟨t_1,...,t_k⟩(s_1,...,s_n), ```Term::queryMetaVariable()``` returns Z, ```Term::queryNumberMetaArguments()``` returns k, and ```Term::queryMetaArgument(i)``` returns t_i for 1 ≤ i ≤ k (while ```Term::queryNumberArguments()``` returns n and ```Term::queryArgument(i)``` returns s_i).
+
+The restrictions on terms can be verified through simple check functions:
+* ```Term::isTrueTerm()``` returns whether the term is a true term. This takes constant time.
+* ```Term::isSemiPattern()``` returns whether the term is a semi-pattern. This takes linear time in the size of the term.
+* ```Term::isPattern()``` returns whether the term is a pattern. 
+* ```Term::isApplicative()``` returns whether the term is applicative.
+* ```Term::isFirstOrder()``` returns whether the term is first-order.
+
+All of these take linear time in the size of the term, except for ```Term::isTrueTerm``` which takes linear time in the number of meta-variables.
+
+The restrictions on variables are also checkable as simple properties on a term:
+* ```Term::isGround()``` returns whether a term is ground
+* ```Term::isClosed()``` returns whether a term is closed
+* ```Term::isMonomorphic()``` returns whether a term is monomorphic
+* ```Term::isLinear()``` returns whether a term is linear.
+
+The first three take _constant_ time. The linearity check, however, takes O(size of term * log(number of variables)), and causes the allocation of a new structure.
+
+#### Replaceable caching
+
+To query the variables, meta-variables and type variables in a term, use:
+* ```Environment<Variable> Term::queryFreeVariables()``` returns the set FV(s)
+* ```Environment<MetaVariable> Term::queryMetaVariables()``` returns the set FMV(s)
+* ```ReplaceableSet Term::queryFreeReplaceables()``` returns all replaceables (variables and meta-variables) that occur free in a term.
+* ```TVarSet Term::queryTypeVars()``` returns the set TVar(s)
+
+It is worth noting that the free replaceables, type variables and also the set of all bound variables are stored internally in each Term. This is why ```Term::queryFreeReplaceables()``` and ```Term::queryTypeVars()``` operate in constant time.  These sets are stored immediately during the construction of each Term.  This is a design decision: the extra space needed to store ReplaceableSets in every Term (and all its subterms) is worth it due to how often we need to look up variables and meta-variables (both during analysis and in the terms package itself).
+
+## 2.3 Alpha-equivalence
+
+TODO
+
+### Well-behavedness
+
+TODO
+
+### In Charlie
+
+TODO
+
+## 2.4 Subterms
+
+TODO
